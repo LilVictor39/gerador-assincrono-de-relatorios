@@ -1,0 +1,53 @@
+{
+  "descricao": "Amostra fictícia de 3 vendas preparada por Gabriel Alves para as Etapas 1 e 2.",
+  "anotacaoFechamentoOutubro": {
+    "mes": "2026-10",
+    "departamento": "vendas",
+    "vendaEsperadaNoRelatorio": "VND-001",
+    "justificativa": "Somente a linha VND-001 deve aparecer no fechamento de outubro (2026-10) do departamento 'vendas'. A linha VND-002 é de setembro (2026-09) e a linha VND-003 pertence ao departamento 'financeiro'."
+  },
+  "vendas": [
+    {
+      "vendaId": "VND-001",
+      "data": "2026-10-15",
+      "mes": "2026-10",
+      "departamento": "vendas",
+      "vendedor": "Ana Paula",
+      "cliente": "Empresa Alfa Ltda",
+      "produto": "Licenca Anual CRM",
+      "quantidade": 2,
+      "valorUnitario": 1500.0,
+      "valorTotal": 3000.0,
+      "entraNoFechamentoOutubroVendas": true,
+      "observacao": "ENTRA no fechamento de 2026-10 do departamento vendas."
+    },
+    {
+      "vendaId": "VND-002",
+      "data": "2026-09-22",
+      "mes": "2026-09",
+      "departamento": "vendas",
+      "vendedor": "Bruno Costa",
+      "cliente": "Comercial Beta SA",
+      "produto": "Consultoria Comercial",
+      "quantidade": 1,
+      "valorUnitario": 2200.0,
+      "valorTotal": 2200.0,
+      "entraNoFechamentoOutubroVendas": false,
+      "observacao": "NAO entra: pertence a setembro (2026-09), fora do mes 2026-10."
+    },
+    {
+      "vendaId": "VND-003",
+      "data": "2026-10-18",
+      "mes": "2026-10",
+      "departamento": "financeiro",
+      "vendedor": "Carla Mendes",
+      "cliente": "Grupo Gama Ltda",
+      "produto": "Auditoria Fiscal",
+      "quantidade": 1,
+      "valorUnitario": 4100.0,
+      "valorTotal": 4100.0,
+      "entraNoFechamentoOutubroVendas": false,
+      "observacao": "NAO entra: pertence ao departamento financeiro, fora do departamento vendas."
+    }
+  ]
+}
