@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Filas e armazenamento do gerador de relatorios de vendas.
+
+Resources:
+  FilaFalhas:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  FilaPedidos:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 360
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt FilaFalhas.Arn
+        maxReceiveCount: 3
+
+  Relatorios:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: gestorId
+          AttributeType: S
+        - AttributeName: relatorioId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: gestorId
+          KeyType: HASH
+        - AttributeName: relatorioId
+          KeyType: RANGE
+
+  Arquivos:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirarRelatorios
+            Prefix: relatorios/
+            Status: Enabled
+            ExpirationInDays: 7
+
+Outputs:
+  UrlFilaPedidos:
+    Value: !Ref FilaPedidos
+  ArnFilaPedidos:
+    Value: !GetAtt FilaPedidos.Arn
+  UrlFilaFalhas:
+    Value: !Ref FilaFalhas
+  NomeTabela:
+    Value: !Ref Relatorios
+  NomeBucket:
+    Value: !Ref Arquivos

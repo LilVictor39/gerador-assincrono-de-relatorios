@@ -1,0 +1,9 @@
+{
+  "gestorId": "gestor-042",
+  "relatorioId": "2026-11-16T20:40:00Z#a1b2",
+  "filtros": {
+    "mes": "2026-10",
+    "departamento": "vendas"
+  },
+  "formato": "csv"
+}

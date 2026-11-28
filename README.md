@@ -18,4 +18,4 @@ O [plano de trabalho](docs/plano-de-trabalho.md) contém as tarefas de cada inte
 2. A SQS aciona a Lambda geradora. Ela filtra as vendas, produz o arquivo, grava no S3 privado e atualiza o pedido para `CONCLUIDO`.
 3. A geradora publica no SNS o link temporário e o identificador do gestor. O gestor recebe o e-mail e pode consultar o pedido pela API para obter outro link enquanto o arquivo existir.
 
-A primeira versão do repositório contém o planejamento. A implementação parte das duas rotas e dos serviços AWS previstos na proposta. Para os testes em sala, o trio pode usar vendas fictícias e um identificador de gestor de teste. O sistema da empresa já fornece a interface, a identidade do gestor e a base de vendas.
+A [infraestrutura inicial e a demonstração local](infra/README.md) permitem testar a entrega de pedidos e as tentativas de processamento antes da integração com as Lambdas. Para os testes em sala, o trio pode usar vendas fictícias e um identificador de gestor de teste. O sistema da empresa já fornece a interface, a identidade do gestor e a base de vendas.

@@ -1,0 +1,3 @@
+boto3>=1.34,<2
+moto[cloudformation]==5.2.6
+cfn-lint==1.61.0
