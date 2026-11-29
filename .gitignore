@@ -1,2 +1,35 @@
+# Variáveis de ambiente locais
+.env
+.env.local
+.env.*.local
+
+# Dados e volumes locais do LocalStack
+.localstack/
+localstack-data/
+volume/
+
+# Dependências
+node_modules/
 .venv/
+venv/
 __pycache__/
+*.py[cod]
+
+# Saídas geradas, pacotes Lambda e temporários
+output/
+dist/
+build/
+coverage/
+tmp/
+*.zip
+*.log
+*.tmp
+
+# Documentação local de planejamento (fora do controle de versão)
+docs/
+
+# Arquivos de sistema e editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
