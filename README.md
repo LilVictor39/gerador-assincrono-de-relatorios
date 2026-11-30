@@ -126,6 +126,8 @@ Na pilha AWS, a identidade vem da chamada assinada com IAM. O guia de infraestru
 
 ### Exemplos de chamada no LocalStack
 
+Os exemplos abaixo também podem ser executados pelo roteiro de apresentação ao final desta página.
+
 ```bash
 # Solicitar (troque <API> pela URL do stage do API Gateway)
 curl -X POST "<API>/relatorios/solicitar" \
@@ -141,3 +143,38 @@ curl "<API>/relatorios" -H "X-Gestor-Id: gestor-042"
 ```
 
 Os testes ficam em `tests/solicitar.test.js` (`npm test`). Um deles confirma o contrato da Etapa 1: a mensagem gerada pela solicitação é aceita e processada pela geradora.
+
+## Apresentação ao vivo no emulador
+
+Na aba **Actions** do GitHub, abra **Demonstração da aula**, clique em **Run workflow** na branch `main` e abra o passo **Apresentar o fluxo pela API**. Cada execução sobe um LocalStack novo e envia pedidos HTTP novos. Os IDs aparecem no log durante o ensaio.
+
+Para apresentar pelo PowerShell, com o LocalStack pronto conforme o [guia da infraestrutura](infra/README.md), execute:
+
+```powershell
+$api = (docker compose exec -T localstack awslocal cloudformation describe-stacks --stack-name relatorios-app --query "Stacks[0].Outputs[?OutputKey=='UrlApi'].OutputValue | [0]" --output text).Trim()
+node infra/teste-api.mjs $api
+```
+
+**Etapa 3.** O teste pausa o gatilho da geradora e espera o estado `Disabled`. Envia um POST para CSV e outro para PDF, consulta cada ID e mostra `PROCESSANDO`. Depois reativa o gatilho, aguarda `CONCLUIDO`, consulta outra vez para obter um novo link e baixa cada arquivo. O histórico deve mostrar os dois IDs, do mais recente ao mais antigo.
+
+**Etapa 4.** Para fazer o POST você mesmo enquanto apresenta, use o comando abaixo no mesmo PowerShell. Mostre o HTTP 202 e guarde o caminho de consulta devolvido pelo servidor.
+
+```powershell
+$headers = @{ 'X-Gestor-Id' = 'gestor-042' }
+$body = @{ mes = '2026-10'; departamento = 'vendas'; formato = 'csv' } | ConvertTo-Json
+$resposta = Invoke-WebRequest -Method Post -Uri "$api/relatorios/solicitar" -Headers $headers -ContentType 'application/json' -Body $body
+$resposta.StatusCode
+$pedido = $resposta.Content | ConvertFrom-Json
+$pedido
+$detalhe = Invoke-RestMethod "$api$($pedido.consulta)" -Headers $headers
+$detalhe
+```
+
+Repita a consulta até aparecer `CONCLUIDO`. Para mostrar o arquivo, o histórico e os e-mails do emulador:
+
+```powershell
+$detalhe = Invoke-RestMethod "$api$($pedido.consulta)" -Headers $headers
+if ($detalhe.link) { Start-Process $detalhe.link }
+(Invoke-RestMethod "$api/relatorios?limite=2" -Headers $headers).pedidos | Format-Table id, status, formato
+(Invoke-RestMethod 'http://localhost:4566/_aws/ses').messages | Where-Object { $_.Body.text_part -like "*$($pedido.id)*" } | Select-Object Destination, Body
+```
