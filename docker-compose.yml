@@ -20,6 +20,7 @@ services:
       - SNS_TOPIC_NAME=${SNS_TOPIC_NAME:-relatorios-prontos}
       - GESTOR_TESTE_ID=${GESTOR_TESTE_ID:-gestor-042}
       - GESTOR_TESTE_EMAIL=${GESTOR_TESTE_EMAIL:-gestor-042@exemplo.local}
+      - EMAIL_EQUIPE_TESTE=${EMAIL_EQUIPE_TESTE:-equipe@exemplo.local}
     volumes:
       - "./.localstack:/var/lib/localstack"
       - "./infra/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro"

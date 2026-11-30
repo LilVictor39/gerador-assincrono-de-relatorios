@@ -117,7 +117,8 @@ awslocal cloudformation deploy --region "$REGION" --stack-name relatorios-app \
   "Ambiente=local" "RuntimeLambda=nodejs20.x" "BucketCodigo=$BUCKET_NAME" "ChaveCodigo=$CHAVE" \
   "NomeTabela=$TABLE_NAME" "NomeBucket=$BUCKET_NAME" "UrlFilaPedidos=$QUEUE_URL" \
   "ArnFilaPedidos=$QUEUE_ARN" "ArnFilaFalhas=$DLQ_ARN" "NomeFilaFalhas=$DLQ_NAME" \
-  "PrefixoRelatorios=$S3_PREFIX" "NomeTopicoLocal=$SNS_TOPIC_NAME" "GestorId=$GESTOR_TESTE_ID" "EmailGestor=$GESTOR_TESTE_EMAIL"
+  "PrefixoRelatorios=$S3_PREFIX" "NomeTopicoLocal=$SNS_TOPIC_NAME" "GestorId=$GESTOR_TESTE_ID" \
+  "EmailGestor=$GESTOR_TESTE_EMAIL" "EmailEquipe=${EMAIL_EQUIPE_TESTE:-equipe@exemplo.local}"
 
 awslocal cloudformation describe-stacks --stack-name relatorios-app \
   --query 'Stacks[0].Outputs' --output table

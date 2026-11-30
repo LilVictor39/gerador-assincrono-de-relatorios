@@ -3,6 +3,7 @@ import json
 import os
 import time
 from datetime import datetime, timezone
+from urllib.request import Request, urlopen
 from uuid import uuid4
 
 import boto3
@@ -34,16 +35,16 @@ print("Mensagem de teste na fila principal:", id_pedido, flush=True)
 limite = time.monotonic() + 3 * int(atributos["VisibilityTimeout"]) + 240
 estado = None
 alarme = "relatorios-app-dlq"
+disparou = False
 while time.monotonic() < limite:
     item = dynamo.get_item(TableName=tabela, Key=chave, ConsistentRead=True)["Item"]
     estado = item["status"]["S"]
     alarmes = cw.describe_alarms(AlarmNames=[alarme])["MetricAlarms"]
     assert len(alarmes) == 1
-    historico = cw.describe_alarm_history(AlarmName=alarme, HistoryItemType="StateUpdate", StartDate=inicio)
-    disparou = any(json.loads(h["HistoryData"]).get("newState", {}).get("stateValue") == "ALARM"
-                   for h in historico["AlarmHistoryItems"])
     estado_alarme = alarmes[0]["StateValue"]
-    if estado == "ERRO" and (disparou or (estado_alarme == "ALARM" and alarmes[0]["StateUpdatedTimestamp"] >= inicio)):
+    if estado_alarme == "ALARM" and alarmes[0]["StateUpdatedTimestamp"] >= inicio:
+        disparou = True
+    if estado == "ERRO" and disparou:
         break
     time.sleep(5)
 else:
@@ -51,3 +52,35 @@ else:
 objeto = s3.get_object(Bucket=bucket, Key=f"falhas/{msg_id}.json")
 assert json.loads(objeto["Body"].read()) == mensagem
 print("Pedido em ERRO, mensagem preservada no S3 e transição do CloudWatch para ALARM confirmada.")
+
+equipe = os.getenv("EMAIL_EQUIPE_TESTE", "equipe@exemplo.local")
+for tentativa in range(30):
+    with urlopen("http://127.0.0.1:4566/_aws/ses", timeout=10) as caixa:
+        emails = json.load(caixa)["messages"]
+    avisos = [json.loads(m["Body"]["text_part"]) for m in emails
+              if equipe in m["Destination"]["ToAddresses"] and alarme in m["Body"]["text_part"]]
+    if any(a["AlarmName"] == alarme and a["NewStateValue"] == "ALARM"
+           and datetime.fromisoformat(a["StateChangeTime"].replace("Z", "+00:00")) >= inicio for a in avisos):
+        break
+    time.sleep(2)
+else:
+    raise RuntimeError("O aviso do alarme não chegou à caixa da equipe no emulador.")
+print("Aviso do alarme encontrado na caixa da equipe:", equipe)
+
+saidas = cliente("cloudformation").describe_stacks(StackName="relatorios-app")["Stacks"][0]["Outputs"]
+api = next(s["OutputValue"] for s in saidas if s["OutputKey"] == "UrlApi")
+headers = {"X-Gestor-Id": gestor, "Content-Type": "application/json"}
+corpo = json.dumps({"mes": "2026-10", "departamento": "vendas", "formato": "csv"}).encode()
+with urlopen(Request(api + "/relatorios/solicitar", data=corpo, headers=headers), timeout=60) as resposta:
+    assert resposta.status == 202
+    novo = json.load(resposta)
+for tentativa in range(60):
+    with urlopen(Request(api + novo["consulta"], headers=headers), timeout=30) as consulta:
+        status = json.load(consulta)["status"]
+    if status == "CONCLUIDO":
+        break
+    assert status == "PROCESSANDO"
+    time.sleep(2)
+else:
+    raise RuntimeError("O pedido após a falha ficou pendente.")
+print("POST posterior à falha → HTTP 202 → CONCLUIDO:", novo["id"])
