@@ -6,7 +6,7 @@ services:
       - "127.0.0.1:4566:4566"
     environment:
       - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-sa-east-1}
-      - SERVICES=apigateway,lambda,dynamodb,sqs,s3,sns,cloudwatch,logs,iam,sts,cloudformation
+      - SERVICES=apigateway,lambda,dynamodb,sqs,s3,sns,ses,cloudwatch,logs,iam,sts,cloudformation
       - DEBUG=0
       - PERSISTENCE=1
       - DYNAMODB_TABLE_RELATORIOS=${DYNAMODB_TABLE_RELATORIOS:-Relatorios}

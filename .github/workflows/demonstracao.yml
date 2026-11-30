@@ -1,0 +1,42 @@
+name: Demonstração da aula
+on:
+  workflow_dispatch:
+  push:
+    branches: [infra/base-relatorios]
+permissions:
+  contents: read
+jobs:
+  demonstrar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Empacotar e testar as funções
+        run: |
+          npm ci
+          npm test
+          python3 infra/empacotar.py build/lambdas.zip
+      - name: Iniciar a API e os consumidores no LocalStack
+        run: |
+          docker compose up -d
+          for i in {1..120}; do
+            estado=$(curl -fsS http://localhost:4566/_localstack/init/ready 2>/dev/null || true)
+            if jq -e '.scripts[]? | select(.name == "init-aws.sh" and .state == "ERROR")' <<< "$estado" >/dev/null; then exit 1; fi
+            if jq -e '.scripts[]? | select(.name == "init-aws.sh" and .state == "SUCCESSFUL")' <<< "$estado" >/dev/null; then exit 0; fi
+            sleep 4
+          done
+          exit 1
+      - name: Apresentar o fluxo pela API
+        run: |
+          api=$(docker compose exec -T localstack awslocal cloudformation describe-stacks --stack-name relatorios-app --query "Stacks[0].Outputs[?OutputKey=='UrlApi'].OutputValue | [0]" --output text)
+          node infra/teste-api.mjs "$api"
+      - name: Diagnóstico do emulador
+        if: failure()
+        run: |
+          docker compose logs --tail=160 localstack
+          docker compose exec -T localstack awslocal cloudformation describe-stack-events --stack-name relatorios-app --max-items 12 || true
