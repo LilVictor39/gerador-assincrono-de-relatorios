@@ -80,7 +80,9 @@ Resources:
               StringEquals:
                 aws:SourceAccount: !Ref 'AWS::AccountId'
               ArnEquals:
-                aws:SourceArn: !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-dlq'
+                aws:SourceArn:
+                  - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-dlq'
+                  - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-dlq-pendente'
   AssinaturaEquipe:
     Type: AWS::SNS::Subscription
     Condition: ComEquipe
@@ -91,39 +93,37 @@ Resources:
   AlarmeDLQ:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmDescription: Mensagem pendente ou recebida na fila de falhas.
+      AlarmDescription: Mensagem recebida pelo consumidor de falhas.
       AlarmName: !Sub '${AWS::StackName}-dlq'
+      Namespace: AWS/SQS
+      MetricName: NumberOfMessagesReceived
+      Dimensions:
+        - Name: QueueName
+          Value: !Ref NomeFilaFalhas
+      Statistic: Sum
+      Period: 60
       EvaluationPeriods: 1
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlertasEquipe]
-      Metrics:
-        - Id: total
-          Expression: 'SUM([pendentes, recebidas])'
-          ReturnData: true
-        - Id: pendentes
-          ReturnData: false
-          MetricStat:
-            Period: 60
-            Stat: Maximum
-            Metric:
-              Namespace: AWS/SQS
-              MetricName: ApproximateNumberOfMessagesVisible
-              Dimensions:
-                - Name: QueueName
-                  Value: !Ref NomeFilaFalhas
-        - Id: recebidas
-          ReturnData: false
-          MetricStat:
-            Period: 60
-            Stat: Sum
-            Metric:
-              Namespace: AWS/SQS
-              MetricName: NumberOfMessagesReceived
-              Dimensions:
-                - Name: QueueName
-                  Value: !Ref NomeFilaFalhas
+  AlarmePendenciasDLQ:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Mensagem aguardando tratamento na fila de falhas.
+      AlarmName: !Sub '${AWS::StackName}-dlq-pendente'
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !Ref NomeFilaFalhas
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertasEquipe]
 
   LogSolicitar:
     Type: AWS::Logs::LogGroup
