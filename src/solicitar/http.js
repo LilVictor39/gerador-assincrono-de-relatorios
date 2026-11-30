@@ -42,6 +42,11 @@ function lerCabecalho(event, nome) {
 // 3. GESTOR_TESTE_ID, somente se PERMITIR_GESTOR_TESTE=true.
 // Nunca é lido do corpo da requisição, para um gestor não pedir em nome de outro.
 export function obterGestorId(event, env = process.env) {
+  if (env.EXIGIR_IDENTIDADE_IAM === 'true') {
+    const identidade = event?.requestContext?.identity?.userArn;
+    if (!identidade) throw new ErroHttp(401, 'Identidade IAM ausente.');
+    return identidade;
+  }
   const autorizador = event?.requestContext?.authorizer || {};
   const doAutorizador = autorizador.gestorId || autorizador.claims?.['custom:gestorId'] || autorizador.lambda?.gestorId;
   if (doAutorizador) return String(doAutorizador).trim();

@@ -3,16 +3,16 @@ services:
     container_name: gerador-relatorios-localstack
     image: localstack/localstack:3.8
     ports:
-      - "4566:4566"
+      - "127.0.0.1:4566:4566"
     environment:
       - AWS_DEFAULT_REGION=${AWS_DEFAULT_REGION:-sa-east-1}
-      - SERVICES=apigateway,lambda,dynamodb,sqs,s3,sns,cloudwatch,logs,iam,sts
+      - SERVICES=apigateway,lambda,dynamodb,sqs,s3,sns,cloudwatch,logs,iam,sts,cloudformation
       - DEBUG=0
       - PERSISTENCE=1
       - DYNAMODB_TABLE_RELATORIOS=${DYNAMODB_TABLE_RELATORIOS:-Relatorios}
       - SQS_QUEUE_NAME=${SQS_QUEUE_NAME:-relatorios-fila}
       - SQS_DLQ_NAME=${SQS_DLQ_NAME:-relatorios-dlq}
-      - SQS_VISIBILITY_TIMEOUT_SECONDS=${SQS_VISIBILITY_TIMEOUT_SECONDS:-180}
+      - SQS_VISIBILITY_TIMEOUT_SECONDS=${SQS_VISIBILITY_TIMEOUT_SECONDS:-360}
       - SQS_MAX_RECEIVE_COUNT=${SQS_MAX_RECEIVE_COUNT:-3}
       - S3_BUCKET_RELATORIOS=${S3_BUCKET_RELATORIOS:-gerador-relatorios-local}
       - S3_PREFIX_RELATORIOS=${S3_PREFIX_RELATORIOS:-relatorios/}
@@ -23,4 +23,11 @@ services:
     volumes:
       - "./.localstack:/var/lib/localstack"
       - "./infra/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro"
+      - "./infra/aplicacao.yaml:/opt/relatorios/aplicacao.yaml:ro"
+      - type: bind
+        source: ./build/lambdas.zip
+        target: /opt/relatorios/lambdas.zip
+        read_only: true
+        bind:
+          create_host_path: false
       - "/var/run/docker.sock:/var/run/docker.sock"

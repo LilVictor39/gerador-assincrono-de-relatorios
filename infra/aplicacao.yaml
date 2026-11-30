@@ -1,0 +1,450 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: API, processamento e monitoramento dos relatorios de vendas.
+
+Parameters:
+  BucketCodigo:
+    Type: String
+  ChaveCodigo:
+    Type: String
+  NomeTabela:
+    Type: String
+  NomeBucket:
+    Type: String
+  PrefixoRelatorios:
+    Type: String
+    Default: relatorios/
+    AllowedPattern: '[a-zA-Z0-9_/-]+/'
+  UrlFilaPedidos:
+    Type: String
+  ArnFilaPedidos:
+    Type: String
+  ArnFilaFalhas:
+    Type: String
+  NomeFilaFalhas:
+    Type: String
+  RuntimeLambda:
+    Type: String
+    Default: nodejs22.x
+  Ambiente:
+    Type: String
+    Default: aws
+    AllowedValues: [aws, local]
+  GestorId:
+    Type: String
+    Default: gestor-042
+    MinLength: 1
+  EmailGestor:
+    Type: String
+    Default: ''
+  EmailEquipe:
+    Type: String
+    Default: ''
+  NomeTopicoLocal:
+    Type: String
+    Default: relatorios-prontos
+
+Conditions:
+  Local: !Equals [!Ref Ambiente, local]
+  ComGestor: !Not [!Equals [!Ref EmailGestor, '']]
+  ComEquipe: !Not [!Equals [!Ref EmailEquipe, '']]
+
+Resources:
+  Avisos:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !If [Local, !Ref NomeTopicoLocal, !Ref 'AWS::NoValue']
+  AssinaturaGestor:
+    Type: AWS::SNS::Subscription
+    Condition: ComGestor
+    Properties:
+      TopicArn: !Ref Avisos
+      Protocol: email
+      Endpoint: !Ref EmailGestor
+      FilterPolicy:
+        gestorId: [!Ref GestorId]
+
+  AlertasEquipe:
+    Type: AWS::SNS::Topic
+  PermitirAlarme:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref AlertasEquipe]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudwatch.amazonaws.com}
+            Action: sns:Publish
+            Resource: !Ref AlertasEquipe
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref 'AWS::AccountId'
+              ArnEquals:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-dlq'
+  AssinaturaEquipe:
+    Type: AWS::SNS::Subscription
+    Condition: ComEquipe
+    Properties:
+      TopicArn: !Ref AlertasEquipe
+      Protocol: email
+      Endpoint: !Ref EmailEquipe
+  AlarmeDLQ:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Mensagem pendente ou recebida na fila de falhas.
+      AlarmName: !Sub '${AWS::StackName}-dlq'
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertasEquipe]
+      Metrics:
+        - Id: total
+          Expression: 'SUM([pendentes, recebidas])'
+          ReturnData: true
+        - Id: pendentes
+          ReturnData: false
+          MetricStat:
+            Period: 60
+            Stat: Maximum
+            Metric:
+              Namespace: AWS/SQS
+              MetricName: ApproximateNumberOfMessagesVisible
+              Dimensions:
+                - Name: QueueName
+                  Value: !Ref NomeFilaFalhas
+        - Id: recebidas
+          ReturnData: false
+          MetricStat:
+            Period: 60
+            Stat: Sum
+            Metric:
+              Namespace: AWS/SQS
+              MetricName: NumberOfMessagesReceived
+              Dimensions:
+                - Name: QueueName
+                  Value: !Ref NomeFilaFalhas
+
+  LogSolicitar:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-solicitar'
+      RetentionInDays: 14
+
+  PapelSolicitar:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: solicitar
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogSolicitar.Arn
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${NomeTabela}'
+              - Effect: Allow
+                Action: [sqs:SendMessage]
+                Resource: !Ref ArnFilaPedidos
+
+  Solicitar:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-solicitar'
+      Runtime: !Ref RuntimeLambda
+      Handler: src/solicitar/handler.handler
+      Timeout: 15
+      MemorySize: 256
+      Role: !GetAtt PapelSolicitar.Arn
+      Code:
+        S3Bucket: !Ref BucketCodigo
+        S3Key: !Ref ChaveCodigo
+      Environment:
+        Variables:
+          AWS_ENDPOINT_URL: !If [Local, 'http://localhost.localstack.cloud:4566', !Ref 'AWS::NoValue']
+          DYNAMODB_TABLE_RELATORIOS: !Ref NomeTabela
+          SQS_QUEUE_URL: !Ref UrlFilaPedidos
+          EXIGIR_IDENTIDADE_IAM: !If [Local, 'false', 'true']
+
+  LogConsultar:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-consultar'
+      RetentionInDays: 14
+
+  PapelConsultar:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: consultar
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogConsultar.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${NomeTabela}'
+              - Effect: Allow
+                Action: [s3:GetObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${NomeBucket}/${PrefixoRelatorios}*'
+
+  Consultar:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-consultar'
+      Runtime: !Ref RuntimeLambda
+      Handler: src/solicitar/consultar.handler
+      Timeout: 15
+      MemorySize: 256
+      Role: !GetAtt PapelConsultar.Arn
+      Code:
+        S3Bucket: !Ref BucketCodigo
+        S3Key: !Ref ChaveCodigo
+      Environment:
+        Variables:
+          AWS_ENDPOINT_URL: !If [Local, 'http://localhost.localstack.cloud:4566', !Ref 'AWS::NoValue']
+          DYNAMODB_TABLE_RELATORIOS: !Ref NomeTabela
+          S3_BUCKET_RELATORIOS: !Ref NomeBucket
+          EXIGIR_IDENTIDADE_IAM: !If [Local, 'false', 'true']
+
+  LogGeradora:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-geradora'
+      RetentionInDays: 14
+
+  PapelGeradora:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: geradora
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogGeradora.Arn
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${NomeTabela}'
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${NomeBucket}/${PrefixoRelatorios}*'
+              - Effect: Allow
+                Action: [sns:Publish]
+                Resource: !Ref Avisos
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
+                Resource: !Ref ArnFilaPedidos
+
+  Geradora:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-geradora'
+      Runtime: !Ref RuntimeLambda
+      Handler: src/geradora/handler.handler
+      Timeout: 60
+      MemorySize: 256
+      Role: !GetAtt PapelGeradora.Arn
+      Code:
+        S3Bucket: !Ref BucketCodigo
+        S3Key: !Ref ChaveCodigo
+      Environment:
+        Variables:
+          AWS_ENDPOINT_URL: !If [Local, 'http://localhost.localstack.cloud:4566', !Ref 'AWS::NoValue']
+          DYNAMODB_TABLE_RELATORIOS: !Ref NomeTabela
+          S3_BUCKET_RELATORIOS: !Ref NomeBucket
+          SNS_TOPIC_ARN: !Ref Avisos
+          S3_PREFIX_RELATORIOS: !Ref PrefixoRelatorios
+
+  LogFalhas:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-falhas'
+      RetentionInDays: 14
+
+  PapelFalhas:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: falhas
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogFalhas.Arn
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem]
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${NomeTabela}'
+              - Effect: Allow
+                Action: [s3:PutObject]
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${NomeBucket}/falhas/*'
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes]
+                Resource: !Ref ArnFilaFalhas
+
+  Falhas:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-falhas'
+      Runtime: !Ref RuntimeLambda
+      Handler: src/falhas/handler.handler
+      Timeout: 15
+      MemorySize: 256
+      Role: !GetAtt PapelFalhas.Arn
+      Code:
+        S3Bucket: !Ref BucketCodigo
+        S3Key: !Ref ChaveCodigo
+      Environment:
+        Variables:
+          AWS_ENDPOINT_URL: !If [Local, 'http://localhost.localstack.cloud:4566', !Ref 'AWS::NoValue']
+          DYNAMODB_TABLE_RELATORIOS: !Ref NomeTabela
+          S3_BUCKET_RELATORIOS: !Ref NomeBucket
+
+  ConsumoPedidos:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !Ref ArnFilaPedidos
+      FunctionName: !Ref Geradora
+      BatchSize: 1
+      Enabled: true
+
+  ConsumoFalhas:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !Ref ArnFilaFalhas
+      FunctionName: !Ref Falhas
+      BatchSize: 1
+      Enabled: true
+
+  Api:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub '${AWS::StackName}-api'
+      EndpointConfiguration:
+        Types: [REGIONAL]
+  RotaRelatorios:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref Api
+      ParentId: !GetAtt Api.RootResourceId
+      PathPart: 'relatorios'
+  RotaSolicitar:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref Api
+      ParentId: !Ref RotaRelatorios
+      PathPart: 'solicitar'
+  RotaId:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref Api
+      ParentId: !Ref RotaRelatorios
+      PathPart: '{id}'
+  MetodoPedido:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref RotaSolicitar
+      HttpMethod: POST
+      AuthorizationType: !If [Local, NONE, AWS_IAM]
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Solicitar.Arn}/invocations'
+  PermissaoPedido:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Solicitar
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/aula/POST/relatorios/solicitar'
+  MetodoDetalhe:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref RotaId
+      HttpMethod: GET
+      AuthorizationType: !If [Local, NONE, AWS_IAM]
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Consultar.Arn}/invocations'
+  PermissaoDetalhe:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Consultar
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/aula/GET/relatorios/*'
+  MetodoHistorico:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref Api
+      ResourceId: !Ref RotaRelatorios
+      HttpMethod: GET
+      AuthorizationType: !If [Local, NONE, AWS_IAM]
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Consultar.Arn}/invocations'
+  PermissaoHistorico:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Consultar
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/aula/GET/relatorios'
+  PublicacaoV1:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn: [MetodoPedido, MetodoDetalhe, MetodoHistorico]
+    Properties:
+      RestApiId: !Ref Api
+  Aula:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      StageName: aula
+      DeploymentId: !Ref PublicacaoV1
+      RestApiId: !Ref Api
+
+Outputs:
+  ApiId:
+    Value: !Ref Api
+  UrlApi:
+    Value: !If
+      - Local
+      - !Sub 'http://localhost:4566/restapis/${Api}/aula/_user_request_'
+      - !Sub 'https://${Api}.execute-api.${AWS::Region}.${AWS::URLSuffix}/aula'
+  TopicoRelatorios:
+    Value: !Ref Avisos
+  Alarme:
+    Value: !Ref AlarmeDLQ

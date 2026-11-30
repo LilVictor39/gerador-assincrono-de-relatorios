@@ -6,6 +6,7 @@ Resources:
     Type: AWS::SQS::Queue
     Properties:
       MessageRetentionPeriod: 1209600
+      VisibilityTimeout: 90
       SqsManagedSseEnabled: true
 
   FilaPedidos:
@@ -46,6 +47,10 @@ Resources:
             Prefix: relatorios/
             Status: Enabled
             ExpirationInDays: 7
+          - Id: ExpirarFalhas
+            Prefix: falhas/
+            Status: Enabled
+            ExpirationInDays: 14
 
 Outputs:
   UrlFilaPedidos:
@@ -54,6 +59,10 @@ Outputs:
     Value: !GetAtt FilaPedidos.Arn
   UrlFilaFalhas:
     Value: !Ref FilaFalhas
+  ArnFilaFalhas:
+    Value: !GetAtt FilaFalhas.Arn
+  NomeFilaFalhas:
+    Value: !GetAtt FilaFalhas.QueueName
   NomeTabela:
     Value: !Ref Relatorios
   NomeBucket:

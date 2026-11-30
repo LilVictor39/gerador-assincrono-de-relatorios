@@ -12,6 +12,8 @@ Gerar relatórios com filtragem e formatação de arquivos diretamente dentro de
 - Gabriel Alves
 - Victor da Mata
 
+O [guia da infraestrutura do Victor](infra/README.md) explica como empacotar as funções, testar o fluxo completo no LocalStack e implantar as pilhas em São Paulo. A [divisão de tarefas do trio](docs/plano-de-trabalho.md) acompanha os critérios de entrega.
+
 ## Arquitetura e fluxo de comunicação
 
 O ambiente está configurado para a região **`sa-east-1`** e alterna entre **LocalStack** (`http://localhost:4566`) e a **AWS real** apenas pela variável de ambiente `AWS_ENDPOINT_URL`.
@@ -85,6 +87,7 @@ O ambiente está configurado para a região **`sa-east-1`** e alterna entre **Lo
 5. **Suba o ambiente LocalStack (provisiona automaticamente DynamoDB, SQS/DLQ, S3, SNS e rotas base do API Gateway):**
 
    ```bash
+   python infra/empacotar.py build/lambdas.zip
    docker compose up -d
    ```
 
@@ -103,7 +106,7 @@ Código em `src/solicitar/`. São duas funções, cada uma com seu papel IAM:
 | Solicitação | `src/solicitar/handler.handler` | `POST /relatorios/solicitar` | `dynamodb:PutItem` e `dynamodb:UpdateItem` na tabela `Relatorios`; `sqs:SendMessage` na fila principal |
 | Consulta | `src/solicitar/consultar.handler` | `GET /relatorios/{id}` e `GET /relatorios` | `dynamodb:GetItem` e `dynamodb:Query` na tabela `Relatorios`; `s3:GetObject` em `relatorios/*` |
 
-A rota `GET /relatorios` (histórico) ainda precisa ser criada no API Gateway, além das duas que o `init-aws.sh` já cria.
+O template de aplicação publica as três rotas no stage `aula`.
 
 Variáveis usadas: `DYNAMODB_TABLE_RELATORIOS`, `SQS_QUEUE_URL` (solicitação), `S3_BUCKET_RELATORIOS` e `PRESIGNED_URL_EXPIRES_SECONDS` (consulta), além de `AWS_ENDPOINT_URL` para o LocalStack.
 
@@ -119,7 +122,9 @@ O `gestorId` nunca vem do corpo da requisição. A função lê, nesta ordem: o 
 - **Consulta de pedido `CONCLUIDO`:** gera um link temporário novo a cada chamada (1 hora). O banco guarda só o caminho `arquivoS3`.
 - **Histórico:** ordem decrescente pela chave de ordenação, `?limite=` de 1 a 50 (padrão 20) e paginação por `?proximo=`.
 
-### Exemplos de chamada (demonstração)
+Na pilha AWS, a identidade vem da chamada assinada com IAM. O guia de infraestrutura detalha as permissões.
+
+### Exemplos de chamada no LocalStack
 
 ```bash
 # Solicitar (troque <API> pela URL do stage do API Gateway)

@@ -130,6 +130,8 @@ export function criarHandler(dependencias = {}) {
         gestorId: pedido.gestorId,
       });
 
+      console.info(JSON.stringify({ evento: 'relatorio_notificado', gestorId: pedido.gestorId, relatorioId: pedido.relatorioId }));
+
       resultados.push({
         gestorId: pedido.gestorId,
         relatorioId: pedido.relatorioId,
