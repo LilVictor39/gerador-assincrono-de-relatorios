@@ -9,6 +9,8 @@ jobs:
   demonstrar:
     runs-on: ubuntu-latest
     timeout-minutes: 18
+    env:
+      SQS_VISIBILITY_TIMEOUT_SECONDS: 65
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,6 +37,8 @@ jobs:
         run: |
           api=$(docker compose exec -T localstack awslocal cloudformation describe-stacks --stack-name relatorios-app --query "Stacks[0].Outputs[?OutputKey=='UrlApi'].OutputValue | [0]" --output text)
           node infra/teste-api.mjs "$api"
+      - name: Observar o alarme após três falhas
+        run: docker compose exec -T localstack python -u - < infra/teste-alarme.py
       - name: Diagnóstico do emulador
         if: failure()
         run: |
