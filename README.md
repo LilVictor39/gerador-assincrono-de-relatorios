@@ -150,6 +150,15 @@ O [ensaio completo no GitHub Actions](https://github.com/LilVictor39/gerador-ass
 
 Na aba **Actions** do GitHub, abra **Demonstração da aula**, clique em **Run workflow** na branch `main` e abra o passo **Apresentar o fluxo pela API**. Cada execução sobe um LocalStack novo e envia pedidos HTTP novos. Os IDs aparecem no log durante o ensaio.
 
+**Para mostrar o relatório no seu Gmail**, configure uma vez os [secrets de Actions do repositório](https://github.com/LilVictor39/gerador-assincrono-de-relatorios/settings/secrets/actions). Clique em **New repository secret** para cada item.
+
+| Nome | Valor |
+| --- | --- |
+| `DEMO_GMAIL` | Seu endereço completo do Gmail. Essa conta envia e recebe o PDF. |
+| `DEMO_GMAIL_APP_PASSWORD` | Uma [senha de app do Google](https://myaccount.google.com/apppasswords), criada na mesma conta com a verificação em duas etapas ativada. |
+
+Na hora da aula, abra [Demonstração da aula](https://github.com/LilVictor39/gerador-assincrono-de-relatorios/actions/workflows/demonstracao.yml), clique em **Run workflow**, selecione `main`, marque **Enviar o PDF desta execução ao meu Gmail** e inicie. Em **Apresentar o fluxo pela API**, mostre o ID da linha `HTTP 202 pdf`. O LocalStack registra o aviso na caixa simulada. O passo seguinte envia uma cópia do PDF pelo Gmail. Quando aparecer **Gmail aceitou o PDF do pedido**, abra a mensagem **Relatório de vendas** no seu Gmail, compare o ID do assunto com o do log e abra o PDF para mostrar a venda `VND-001`. Com a opção desmarcada, os avisos ficam apenas no emulador.
+
 Para apresentar pelo PowerShell, com o LocalStack pronto conforme o [guia da infraestrutura](infra/README.md), execute:
 
 ```powershell

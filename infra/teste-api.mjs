@@ -1,6 +1,7 @@
 // Ensaio do stage local. O consumidor usa o gatilho SQS durante todo o teste.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { writeFile } from 'node:fs/promises';
 import { setTimeout as aguardar } from 'node:timers/promises';
 
 const api = process.argv[2];
@@ -86,7 +87,8 @@ for (const pedido of pedidos) {
   assert.ok(primeiro.link && renovado.link && primeiro.link !== renovado.link);
   const download = await fetch(renovado.link);
   assert.equal(download.status, 200);
-  const arquivo = Buffer.from(await download.arrayBuffer()).toString('latin1');
+  const bytes = Buffer.from(await download.arrayBuffer());
+  const arquivo = bytes.toString('latin1');
   assert.match(arquivo, /VND-001/);
   assert.doesNotMatch(arquivo, /VND-002|VND-003/);
   if (pedido.formato === 'pdf') assert.ok(arquivo.startsWith('%PDF'));
@@ -102,6 +104,11 @@ for (const pedido of pedidos) {
     return true;
   });
   console.log('E-mail encontrado na caixa do emulador:', email, pedido.id);
+  if (pedido.formato === 'pdf' && process.env.PDF_DEMO_JSON) {
+    await writeFile(process.env.PDF_DEMO_JSON, JSON.stringify({
+      id: pedido.id, pdf: bytes.toString('base64'),
+    }), { mode: 0o600 });
+  }
 }
 const historico = await get('/relatorios?limite=50');
 const ids = pedidos.map(p => p.id).reverse();

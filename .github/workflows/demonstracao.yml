@@ -1,6 +1,11 @@
 name: Demonstração da aula
 on:
   workflow_dispatch:
+    inputs:
+      enviar_gmail:
+        description: Enviar o PDF desta execução ao meu Gmail
+        type: boolean
+        default: false
   push:
     branches: [infra/base-relatorios]
 permissions:
@@ -12,6 +17,11 @@ jobs:
     env:
       SQS_VISIBILITY_TIMEOUT_SECONDS: 65
     steps:
+      - name: Conferir a branch do envio
+        if: inputs.enviar_gmail && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Selecione a branch main para enviar o PDF ao Gmail."
+          exit 1
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -34,9 +44,17 @@ jobs:
           done
           exit 1
       - name: Apresentar o fluxo pela API
+        env:
+          PDF_DEMO_JSON: ${{ runner.temp }}/relatorio-demo.json
         run: |
           api=$(docker compose exec -T localstack awslocal cloudformation describe-stacks --stack-name relatorios-app --query "Stacks[0].Outputs[?OutputKey=='UrlApi'].OutputValue | [0]" --output text)
           node infra/teste-api.mjs "$api"
+      - name: Enviar o PDF desta execução ao Gmail
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.enviar_gmail
+        env:
+          DEMO_GMAIL: ${{ secrets.DEMO_GMAIL }}
+          DEMO_GMAIL_APP_PASSWORD: ${{ secrets.DEMO_GMAIL_APP_PASSWORD }}
+        run: python3 infra/enviar-gmail.py "$RUNNER_TEMP/relatorio-demo.json"
       - name: Observar o alarme após três falhas
         run: docker compose exec -T localstack python -u - < infra/teste-alarme.py
       - name: Diagnóstico do emulador
