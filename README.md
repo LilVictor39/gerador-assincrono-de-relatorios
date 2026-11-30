@@ -146,6 +146,8 @@ Os testes ficam em `tests/solicitar.test.js` (`npm test`). Um deles confirma o c
 
 ## Apresentação ao vivo no emulador
 
+O [ensaio completo no GitHub Actions](https://github.com/LilVictor39/gerador-assincrono-de-relatorios/actions/runs/46328898326) registra o que mostrar em sala. No passo **Apresentar o fluxo pela API**, os dois pedidos retornaram HTTP 202, aguardaram na fila e apareceram no histórico depois do download por links renovados. No passo **Observar o alarme após três falhas**, o pedido inválido chegou a `ERRO`, a caixa da equipe recebeu o aviso e o pedido seguinte chegou a `CONCLUIDO`.
+
 Na aba **Actions** do GitHub, abra **Demonstração da aula**, clique em **Run workflow** na branch `main` e abra o passo **Apresentar o fluxo pela API**. Cada execução sobe um LocalStack novo e envia pedidos HTTP novos. Os IDs aparecem no log durante o ensaio.
 
 Para apresentar pelo PowerShell, com o LocalStack pronto conforme o [guia da infraestrutura](infra/README.md), execute:

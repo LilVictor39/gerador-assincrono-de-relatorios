@@ -30,13 +30,13 @@ $api = docker compose exec -T localstack awslocal cloudformation describe-stacks
 node infra/teste-api.mjs $api.Trim()
 ```
 
-O teste solicita CSV e PDF, consulta o ID até obter `CONCLUIDO`, baixa os arquivos e confere que apenas a venda `VND-001` entrou no fechamento. Também consulta o histórico e verifica o 404 para outro gestor. Anote o ID impresso para localizá-lo nos logs. No emulador, o cabeçalho `X-Gestor-Id` identifica o gestor de teste.
+O teste pausa o gatilho da geradora e envia os pedidos de CSV e PDF pela API. Mostra os IDs em `PROCESSANDO`, reativa o gatilho, abre os novos links e confere a venda `VND-001`, os dois pedidos no histórico e o 404 para outro gestor. Confira os IDs também nas mensagens recebidas na caixa de e-mail local. O [roteiro do README](../README.md#apresentação-ao-vivo-no-emulador) contém o POST da apresentação.
 
 ## Falha persistente e aviso à equipe
 
 Cada pedido pode ser recebido três vezes na fila principal. Ao chegar à DLQ, a função Falhas arquiva o corpo original em `falhas/<messageId>.json` antes de confirmar o consumo. O arquivo de diagnóstico permanece por 14 dias. O histórico passa de `PROCESSANDO` para `ERRO` mediante atualização condicional. Uma entrega duplicada preserva o estado final existente. Uma falha no arquivamento ou na atualização do banco deixa a mensagem disponível para nova tentativa.
 
-O alarme considera mensagens visíveis e recebidas na DLQ, inclusive quando a função consome a falha antes da próxima medição de profundidade. O tópico da equipe recebe a transição para alarme. Os relatórios expiram após sete dias. Seus links seguem pelo tópico de relatórios com o filtro de assinatura `gestorId`.
+Dois alarmes vigiam a DLQ. O primeiro detecta mensagens recebidas pela função Falhas, e o segundo detecta mensagens visíveis aguardando consumo. Ambos publicam no tópico da equipe. No passo **Observar o alarme após três falhas** do GitHub Actions, uma mensagem inválida atravessa a fila principal até a DLQ. O teste verifica a mudança de estado do CloudWatch, o arquivo de diagnóstico, o e-mail da equipe e a conclusão de um pedido válido posterior. O executor usa 65 segundos de invisibilidade para uma geradora de até 60 segundos. O ambiente de aula mantém o padrão de 360 segundos.
 
 Para demonstrar apenas o redirecionamento em memória, instale as dependências de teste e execute:
 

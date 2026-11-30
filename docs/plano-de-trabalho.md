@@ -39,9 +39,10 @@ Mensagem proposta para reproduzir esse pedido na fila:
 
 ## Etapa 3 — Integrar e testar falhas
 
-- [ ] **Gabriel Lopes** envia um pedido com a geradora pausada, anota o ID e consulta o estado. Depois do processamento, repete a consulta e abre o link recém-gerado. Confere o histórico com dois pedidos do mesmo gestor.
+- [x] **Gabriel Lopes** envia um pedido com a geradora pausada, anota o ID e consulta o estado. Depois do processamento, repete a consulta e abre o link recém-gerado. Confere o histórico com dois pedidos do mesmo gestor. [Execução no LocalStack, com CSV e PDF](https://github.com/LilVictor39/gerador-assincrono-de-relatorios/actions/runs/46328484863).
 - [ ] **Gabriel Alves** processa um pedido entregue novamente e verifica se o histórico e o arquivo continuam associados ao mesmo ID. Provoca uma falha persistente de geração e implementa, com Victor, a atualização para `ERRO` ao esgotar as tentativas.
 - [ ] **Victor da Mata** liga o gatilho da fila, acompanha o ID nos logs e verifica a chegada do e-mail ao gestor correto. No teste de falha, confere a mensagem na DLQ e o alarme. Envia um pedido válido em seguida para verificar que a fila continua andando.
+- **Evidência do ensaio do Victor:** os logs da demonstração registram os IDs, o recebimento das notificações nas caixas emuladas do gestor e da equipe, o estado `ALARM` e a conclusão do próximo pedido. [Abrir a execução completa](https://github.com/LilVictor39/gerador-assincrono-de-relatorios/actions/runs/46328898326).
 
 **Etapa concluída quando** o trio consegue repetir dois percursos com seus próprios dados de teste. No primeiro, o gestor recebe um arquivo que contém apenas as vendas solicitadas. No segundo, o pedido com falha chega a `ERRO` após três tentativas e o pedido seguinte termina normalmente.
 
